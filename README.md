@@ -45,7 +45,7 @@ secrets. A health check fails on stale data, delivery errors or queued readings.
 
 ## Installation and updates
 
-Use the [Ansible deployment guide](https://github.com/AlexanderPollak/leineck-util/blob/main/server-admin/ansible/README.md).
+Use the [Pump Control VM guide](https://github.com/AlexanderPollak/leineck-util/blob/main/server-admin/documentation/PUMP-CTL.md).
 The playbook deploys a full Git commit to `/opt/pump-monitor/releases/<commit>`;
 `/opt/pump-monitor/current` selects the release. Code is root-owned. The service
 writes only its state directory and private temporary files. Ubuntu packages
@@ -64,17 +64,28 @@ requires a coordinated rotation if those values are in use.
 Run from the installed release:
 
 ```
-python3 -m pump_monitor --check-config
-python3 -m pump_monitor --sample       # sensor read only, no database writes
-python3 -m pump_monitor --health       # 0 = healthy; 2 = stale/error/backlog
+python3 lib/main.py --check-config
+python3 lib/main.py --sample       # sensor read only, no database writes
+python3 lib/main.py --health       # 0 = healthy; 2 = stale/error/backlog
 journalctl -u pump-monitor -n 50 --no-pager
 systemctl status pump-monitor
 ```
 
 `--config` and `--secrets` override the file paths. `--health` needs no credentials;
 use `--state-dir` and `--max-age` to override its defaults (120 seconds).
-`Pump-Monitor.sh` works from any directory; `lib/main.py` is a compatibility entry
-point. Production startup is exclusively the Ansible-managed systemd unit.
+`lib/main.py` is the application entry point. `Pump-Monitor.sh` invokes it and
+works from any directory. Production startup uses the same entry point through
+the Ansible-managed systemd unit.
+
+## Source layout
+
+Application code stays in the original `lib/` directory:
+
+- `main.py`: command-line entry point and shutdown handling.
+- `control.py`: polling loop, health reporting and systemd notifications.
+- `moxa_com.py`: Moxa input acquisition and validation.
+- `mysql_write.py`: database delivery and the durable pending-sample queue.
+- `config.py`: configuration loading and validation.
 
 ## Development
 

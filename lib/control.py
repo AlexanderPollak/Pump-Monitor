@@ -8,8 +8,8 @@ import socket
 import threading
 import time
 
-from .sensor import Moxa, SensorError
-from .storage import Database, Queue, QueueFull, deliver
+from moxa_com import Moxa, SensorError
+from mysql_write import Database, Queue, QueueFull, deliver
 
 LOG = logging.getLogger(__name__)
 

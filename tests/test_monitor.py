@@ -1,15 +1,19 @@
 import json
 import subprocess
+import sys
 import tempfile
 import unittest
 from dataclasses import replace
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from pump_monitor.config import Settings
-from pump_monitor.sensor import Moxa, Reading, SensorError, parse_response
-from pump_monitor.storage import Database, Queue, QueueFull, deliver
-from pump_monitor.service import Monitor, health
+# Match the original script layout used by lib/main.py.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+
+from config import Settings
+from moxa_com import Moxa, Reading, SensorError, parse_response
+from mysql_write import Database, Queue, QueueFull, deliver
+from control import Monitor, health
 
 
 def settings(**overrides):
@@ -38,7 +42,7 @@ class SensorTests(unittest.TestCase):
         with self.assertRaises(SensorError):
             parse_response('\n'.join(good[:-1]), settings())
 
-    @patch('pump_monitor.sensor.subprocess.run')
+    @patch('moxa_com.subprocess.run')
     def test_bounded_request_honors_version_without_credentials_in_argv(self, run):
         def fake(command, **kwargs):
             self.assertNotIn('private', command)
@@ -51,7 +55,7 @@ class SensorTests(unittest.TestCase):
         run.side_effect = fake
         self.assertTrue(Moxa(settings()).read().fault)
 
-    @patch('pump_monitor.sensor.subprocess.run', side_effect=subprocess.TimeoutExpired('snmpget', 12))
+    @patch('moxa_com.subprocess.run', side_effect=subprocess.TimeoutExpired('snmpget', 12))
     def test_timeout_is_recoverable(self, _):
         with self.assertRaises(SensorError):
             Moxa(settings()).read()
@@ -93,14 +97,14 @@ class QueueTests(unittest.TestCase):
         sensor = Mock(); sensor.read.side_effect = [self.reading, SensorError('offline'), self.reading]
         db = Mock()
         monitor = Monitor(config, sensor, self.queue, db)
-        with patch('pump_monitor.service.time.time', return_value=100):
+        with patch('control.time.time', return_value=100):
             monitor.poll()
-        with patch('pump_monitor.service.time.time', return_value=130):
+        with patch('control.time.time', return_value=130):
             monitor.poll()
         self.assertEqual(db.write.call_count, 1)
         self.assertEqual(monitor.status['last_sample'], 100)
         self.assertEqual(health(config.state_dir / 'status.json', now=130)[0], 2)
-        with patch('pump_monitor.service.time.time', return_value=160):
+        with patch('control.time.time', return_value=160):
             monitor.poll()
         self.assertEqual(db.write.call_count, 2)
         self.assertEqual(health(config.state_dir / 'status.json', now=160)[0], 0)
@@ -110,7 +114,7 @@ class QueueTests(unittest.TestCase):
         sensor = Mock(); sensor.read.return_value = self.reading
         db = Mock(); db.write.side_effect = OSError('secret must not appear')
         monitor = Monitor(config, sensor, self.queue, db)
-        with self.assertLogs('pump_monitor.service') as logs:
+        with self.assertLogs('control') as logs:
             monitor.poll()
         self.assertNotIn('secret', '\n'.join(logs.output))
         self.assertEqual(self.queue.count(), 1)
