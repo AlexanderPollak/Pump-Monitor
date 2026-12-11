@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+.venv/
+.pm/
+.idea/
+.DS_Store
+credentials.ini
+*.sqlite3*

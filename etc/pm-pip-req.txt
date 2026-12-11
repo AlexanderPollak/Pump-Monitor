@@ -1,8 +1,3 @@
-pyModbusTCP==0.1.8
-pyserial==3.5
-configparser==6.0.0
-ipython==8.14.0
-mysql-connector==2.2.9
-numpy
-pyparsing==2.4.7
-pysnmp==4.4.12
+# Production uses Ubuntu packages: python3-pymysql and snmp.
+# For a development environment (snmpget must still be installed):
+PyMySQL>=1.0,<2
