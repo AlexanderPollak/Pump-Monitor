@@ -1,4 +1,4 @@
-"""Validated settings, with credentials kept outside the source checkout."""
+"""Load settings and credentials from the single pm.cfg configuration file."""
 
 import configparser
 import math
@@ -27,13 +27,10 @@ class Settings:
     max_pending: int = 100000
 
     @classmethod
-    def load(cls, path, secrets=None):
+    def load(cls, path):
         c = configparser.ConfigParser(interpolation=None)
         with open(path) as stream:
             c.read_file(stream)
-        if secrets:
-            with open(secrets) as stream:
-                c.read_file(stream)
         snmp = c["COMMUNICATION SETTINGS"]
         general = c["GENERAL MONITOR SETTINGS"]
         sql = c["MySQL SPECIFIC SETTINGS"]

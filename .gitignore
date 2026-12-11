@@ -4,5 +4,4 @@ __pycache__/
 .pm/
 .idea/
 .DS_Store
-credentials.ini
 *.sqlite3*

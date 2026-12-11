@@ -1,4 +1,8 @@
+import configparser
+import io
 import json
+import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -18,6 +22,18 @@ from control import Monitor, health
 
 def settings(**overrides):
     return replace(Settings("192.0.2.1", "private", "db.example", "writer", "secret", "pmdata"), **overrides)
+
+
+def test_config_text():
+    config = configparser.ConfigParser(interpolation=None)
+    config.read(Path(__file__).resolve().parents[1] / 'etc/pm.cfg')
+    general = config['GENERAL MONITOR SETTINGS']
+    general['Cadence'] = general.pop('Cadance', general.get('Cadence', '30'))
+    config['COMMUNICATION SETTINGS']['SNMP_Community'] = 'private'
+    config['MySQL SPECIFIC SETTINGS']['SQL_Password'] = '50%secret'
+    stream = io.StringIO()
+    config.write(stream)
+    return stream.getvalue()
 
 
 def response(voltage='"5.576"'):
@@ -150,21 +166,35 @@ class DatabaseTests(unittest.TestCase):
 
 
 class ConfigHealthTests(unittest.TestCase):
-    def test_config_overlay_percent_password_and_legacy_cadence(self):
+    def test_single_config_percent_password_and_legacy_cadence(self):
         with tempfile.TemporaryDirectory() as directory:
             config = Path(directory) / 'pm.cfg'
-            text = (Path(__file__).resolve().parents[1] / 'etc/pm.cfg').read_text()
-            config.write_text(text.replace('Cadence', 'Cadance'))
-            secret = Path(directory) / 'credentials.ini'
-            secret.write_text('[COMMUNICATION SETTINGS]\nSNMP_Community=private\n'
-                              '[MySQL SPECIFIC SETTINGS]\nSQL_Password=50%secret\n')
-            result = Settings.load(config, secret)
+            text = test_config_text()
+            config.write_text(text.replace('cadence', 'cadance'))
+            result = Settings.load(config)
             self.assertEqual(result.interval, 30)
+            self.assertEqual(result.community, 'private')
             self.assertEqual(result.sql_password, '50%secret')
             self.assertNotIn('50%secret', repr(result))
-            config.write_text(text.replace('Cadence = 30', 'Cadence = 0'))
+            self.assertNotIn('private', repr(result))
+            config.write_text(text.replace('cadence = 30', 'cadence = 0'))
             with self.assertRaises(ValueError):
-                Settings.load(config, secret)
+                Settings.load(config)
+
+    def test_cli_reads_only_pm_cfg_in_its_checkout_from_another_directory(self):
+        source = Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as directory:
+            checkout = Path(directory) / 'Pump-Monitor'
+            shutil.copytree(source / 'lib', checkout / 'lib',
+                            ignore=shutil.ignore_patterns('__pycache__'))
+            (checkout / 'etc').mkdir()
+            (checkout / 'etc/pm.cfg').write_text(test_config_text())
+            result = subprocess.run(
+                [sys.executable, str(checkout / 'lib/main.py'), '--check-config'],
+                cwd=directory, text=True, capture_output=True,
+                env=dict(os.environ, PYTHONDONTWRITEBYTECODE='1'), timeout=10)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout.strip(), 'Configuration valid')
 
     def test_health_rejects_stale_missing_future_and_backlogged_samples(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -46,22 +46,23 @@ secrets. A health check fails on stale data, delivery errors or queued readings.
 ## Installation and updates
 
 Use the [Pump Control VM guide](https://github.com/AlexanderPollak/leineck-util/blob/main/server-admin/documentation/PUMP-CTL.md).
-The playbook deploys a full Git commit to `/opt/pump-monitor/releases/<commit>`;
-`/opt/pump-monitor/current` selects the release. Code is root-owned. The service
-writes only its state directory and private temporary files. Ubuntu packages
-provide Python 3, PyMySQL, cryptography and Net-SNMP; no mutable pip environment
-or manually detached screen session is used.
+Ansible pulls the latest `main` from this GitHub repository directly into
+`/opt/Pump-Monitor`. This is a real Git checkout, including `.git`, with the
+original application layout under `lib/`. `git log -1` identifies the installed
+revision. The service runs as `pump-monitor`; application files are root-owned.
+Ubuntu packages provide Python 3, PyMySQL, cryptography and Net-SNMP.
 
-Configuration: `/etc/pump-monitor/pm.cfg` (see `etc/pm.cfg` for non-secret settings).
-Credentials: `/etc/pump-monitor/credentials.ini`, root:pump-monitor, mode 0640
-(see `etc/credentials.ini.example`). The loader disables interpolation, so percent
-characters in passwords work. Legacy `Cadance` spelling is accepted. Credentials
-must not be committed. Old Git history still contains legacy credentials and
-requires a coordinated rotation if those values are in use.
+All settings and credentials are in the single tracked file `etc/pm.cfg`.
+The installed file is `/opt/Pump-Monitor/etc/pm.cfg`, root:pump-monitor, mode 0640.
+Ansible deploys this file with the code and does not render, replace or overlay its
+contents. Changes to settings follow the same commit, push and deploy process as
+code changes. There is no separate credentials file or example configuration.
+The loader disables interpolation, so percent characters in passwords work.
+Legacy `Cadance` spelling is accepted.
 
 ## Diagnostics
 
-Run from the installed release:
+Run from the installed checkout (`cd /opt/Pump-Monitor`):
 
 ```
 python3 lib/main.py --check-config
@@ -71,7 +72,9 @@ journalctl -u pump-monitor -n 50 --no-pager
 systemctl status pump-monitor
 ```
 
-`--config` and `--secrets` override the file paths. `--health` needs no credentials;
+The default config path is `etc/pm.cfg` inside the application checkout,
+independent of the current working directory. `--config` overrides that path.
+`--health` needs no credentials;
 use `--state-dir` and `--max-age` to override its defaults (120 seconds).
 `lib/main.py` is the application entry point. `Pump-Monitor.sh` invokes it and
 works from any directory. Production startup uses the same entry point through

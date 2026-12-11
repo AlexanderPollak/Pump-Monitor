@@ -13,8 +13,8 @@ from control import health, run
 
 def main():
     parser = argparse.ArgumentParser(description="Read-only Moxa groundwater pump monitor")
-    parser.add_argument("--config", default="/etc/pump-monitor/pm.cfg")
-    parser.add_argument("--secrets", default="/etc/pump-monitor/credentials.ini")
+    config_path = Path(__file__).resolve().parents[1] / "etc" / "pm.cfg"
+    parser.add_argument("--config", type=Path, default=config_path)
     parser.add_argument("--sample", action="store_true", help="read sensor once without writing data")
     parser.add_argument("--check-config", action="store_true")
     parser.add_argument("--health", action="store_true")
@@ -27,10 +27,10 @@ def main():
         print(("OK: " if code == 0 else "CRITICAL: ") + message)
         return code
     try:
-        settings = Settings.load(args.config, args.secrets)
+        settings = Settings.load(args.config)
     except Exception as exc:
         # ConfigParser errors can include the source line and its secret value.
-        logging.error("Invalid configuration (%s); check settings and credential files", type(exc).__name__)
+        logging.error("Invalid configuration (%s); check pm.cfg", type(exc).__name__)
         return 2
     if args.check_config:
         print("Configuration valid")
